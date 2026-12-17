@@ -30,10 +30,12 @@ export function loadSettings(): SleepSettings {
 
   try {
     const parsed = JSON.parse(rawValue) as Partial<SleepSettings>;
-    return {
-      ...defaultSettings,
-      ...parsed,
-    };
+    const merged = { ...defaultSettings, ...parsed };
+    // 過去の版で 0 や空欄が保存されている場合があるため、範囲外は既定値に戻す
+    if (!(merged.shuffleGapSec >= 0.5 && merged.shuffleGapSec <= 60)) {
+      merged.shuffleGapSec = defaultSettings.shuffleGapSec;
+    }
+    return merged;
   } catch {
     return defaultSettings;
   }

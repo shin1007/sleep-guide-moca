@@ -16,6 +16,13 @@ import { ALL_POSES, pickPose } from './lib/pose';
 
 type PlaybackStatus = 'idle' | 'playing' | 'paused';
 
+// 音声の先読みキャッシュ名。変更すると既存ユーザーの取得済み音声が使われなくなる
+const MEDIA_CACHE_NAME = 'sleep-guide-moca-media-v1';
+
+// シャッフル間隔（秒）として受け付ける範囲
+const SHUFFLE_GAP_MIN_SEC = 0.5;
+const SHUFFLE_GAP_MAX_SEC = 60;
+
 // 画面上部の進行表示用。再生順（PMR → 呼吸法 → シャッフル）に並べる
 const STAGE_STEPS: { id: StageId; label: string }[] = [
   { id: 'pmr', label: '筋弛緩法' },
@@ -64,6 +71,8 @@ export default function App() {
   const [gapRemainingMs, setGapRemainingMs] = useState(0);
   const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null);
   const [pausedRemainingMs, setPausedRemainingMs] = useState<number | null>(null);
+  // シャッフル間隔の入力欄の文字列。入力途中（空欄など）を許すため、設定値とは別に持つ
+  const [gapText, setGapText] = useState(() => String(loadSettings().shuffleGapSec));
   const [statusMessage, setStatusMessage] = useState('');
   const statusRef = useRef<PlaybackStatus>('idle');
   // タイマー残り表示用の現在時刻。timerEndsAt がある間だけ1秒ごとに更新する
@@ -106,43 +115,54 @@ export default function App() {
     };
   }, []);
 
-  // 初期化時に日本語47文字を仮レンダリングして、吹き出しに必要な高さを計測し
+  // 日本語47文字を仮レンダリングして、吹き出しに必要な高さを計測し
   // CSS変数 `--speech-box-height` に設定する。
   // 理由: 実機での折り返しを想定して最適な高さでボックスを固定するため。
+  // 計測のタイミング: 起動時のほか、Webフォント読み込み後（フォントで折り返し位置が変わる）と
+  // 画面幅の変更時（スマホの縦横回転など）にも計測し直す。
   useEffect(() => {
-    try {
-      const sample = 'あ'.repeat(47);
-      const base = document.querySelector('.speech-text') as HTMLElement | null;
-      if (!base) return;
-      // クローンを作り、オフスクリーンに追加して高さを測定する（既存のスタイルを継承させるため）
-      const clone = base.cloneNode(false) as HTMLElement;
-      clone.textContent = sample;
-      clone.style.position = 'absolute';
-      clone.style.visibility = 'hidden';
-      clone.style.left = '-9999px';
-      // match the rendered width of the original bubble so text wraps the same way
-      const baseRect = base.getBoundingClientRect();
-      if (baseRect.width && baseRect.width > 0) {
-        clone.style.width = `${Math.ceil(baseRect.width)}px`;
-      }
-      clone.style.top = '0';
-      clone.style.height = 'auto';
-      clone.style.maxHeight = 'none';
-      clone.style.overflow = 'visible';
-      document.body.appendChild(clone);
-      // フォント・レンダリングが安定するまで1フレーム待つ（安全性向上）
-      requestAnimationFrame(() => {
-        try {
-          const rect = clone.getBoundingClientRect();
-          const height = Math.ceil(rect.height);
-          document.documentElement.style.setProperty('--speech-box-height', `${height}px`);
-        } finally {
-          clone.remove();
+    let frame = 0;
+
+    const measure = () => {
+      try {
+        const base = document.querySelector('.speech-text') as HTMLElement | null;
+        if (!base) return;
+        // クローンを作り、オフスクリーンに追加して高さを測定する（既存のスタイルを継承させるため）
+        const clone = base.cloneNode(false) as HTMLElement;
+        clone.textContent = 'あ'.repeat(47);
+        clone.style.position = 'absolute';
+        clone.style.visibility = 'hidden';
+        clone.style.left = '-9999px';
+        // 実際の吹き出しと同じ幅にして、折り返しを一致させる
+        const baseRect = base.getBoundingClientRect();
+        if (baseRect.width > 0) {
+          clone.style.width = `${Math.ceil(baseRect.width)}px`;
         }
-      });
-    } catch (err) {
-      // 計測が失敗しても致命的ではないので無視
-    }
+        clone.style.top = '0';
+        clone.style.height = 'auto';
+        clone.style.maxHeight = 'none';
+        clone.style.overflow = 'visible';
+        document.body.appendChild(clone);
+        const height = Math.ceil(clone.getBoundingClientRect().height);
+        clone.remove();
+        document.documentElement.style.setProperty('--speech-box-height', `${height}px`);
+      } catch {
+        // 計測が失敗しても致命的ではないので無視
+      }
+    };
+
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+
+    scheduleMeasure();
+    void document.fonts?.ready.then(scheduleMeasure);
+    window.addEventListener('resize', scheduleMeasure);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', scheduleMeasure);
+    };
   }, []);
 
   useEffect(() => {
@@ -851,13 +871,20 @@ export default function App() {
           }
 
           try {
-            const response = await fetch(track.audioUrl, { cache: 'reload' });
+            const cache = await caches.open(MEDIA_CACHE_NAME);
+            // 取得済みなら通信しない。音声ファイル名は Vite がハッシュ付きにするため、
+            // 内容が変われば URL も変わる。よって cache: 'reload' で毎回取り直す必要はない
+            // （以前は起動のたびに約11MBを再ダウンロードしていた）。
+            if (await cache.match(track.audioUrl)) {
+              continue;
+            }
+
+            const response = await fetch(track.audioUrl);
             if (!response.ok) {
               continue;
             }
 
-            const cache = await caches.open('sleep-guide-moca-media-v1');
-            await cache.put(track.audioUrl, response.clone());
+            await cache.put(track.audioUrl, response);
           } catch {
             // warmup is best effort
           }
@@ -1140,11 +1167,24 @@ export default function App() {
               <span>シャッフル間隔（秒）</span>
               <input
                 type="number"
-                min={0.5}
-                max={60}
+                inputMode="decimal"
+                min={SHUFFLE_GAP_MIN_SEC}
+                max={SHUFFLE_GAP_MAX_SEC}
                 step={0.1}
-                value={settings.shuffleGapSec}
-                onChange={(event) => adjustSettings({ shuffleGapSec: Number(event.target.value) })}
+                value={gapText}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  setGapText(text);
+                  // 範囲内の数値になったときだけ反映する（空欄や 0 を保存しない）
+                  const value = Number(text);
+                  if (text !== '' && value >= SHUFFLE_GAP_MIN_SEC && value <= SHUFFLE_GAP_MAX_SEC) {
+                    adjustSettings({ shuffleGapSec: value });
+                  }
+                }}
+                onBlur={() => {
+                  // 入力欄を離れたとき、範囲外・空欄は有効な値（保存済みの値）に戻す
+                  setGapText(String(settings.shuffleGapSec));
+                }}
               />
             </label>
             <label>
