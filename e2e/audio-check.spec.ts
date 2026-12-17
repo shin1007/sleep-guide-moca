@@ -17,7 +17,10 @@ test.describe('Sleep Guide Moca Audio Verification', () => {
     
     // Check if status changed to playing
     await expect(page.locator('.app-shell')).toHaveClass(/is-playing/);
-    await expect(page.locator('.stage-label')).not.toHaveText('待漸進的筋弛緩法　▶　4-7-8呼吸法　▶　認知シャッフル睡眠法');
+    // 工程ステップのうち、現在の工程が強調される
+    await expect(page.locator('.stage-step.is-active')).toHaveCount(1);
+    // 立ち絵は再生中も軽量版（webp）から選ばれる
+    await expect(page.locator('.character-image')).toHaveAttribute('src', /\/standing\/web\/moca-stand-\d+\.webp/);
     
     // Verify audio element has a source
     const audioSrc = await page.getAttribute('audio', 'src');
@@ -40,7 +43,7 @@ test.describe('Sleep Guide Moca Audio Verification', () => {
     await expect(page.locator('.app-shell')).toHaveClass(/is-playing/);
     await page.waitForTimeout(500); // Wait for fade in etc
 
-    const voiceSlider = page.locator('label.slider-row').filter({ hasText: 'ボイス音量' }).locator('input[type="range"]');
+    const voiceSlider = page.locator('.slider-row').filter({ hasText: 'ボイス音量' }).locator('input[type="range"]');
 
     // Change value (voice volume directly controls playback volume)
     await voiceSlider.fill('0.5');
@@ -76,7 +79,7 @@ test.describe('Sleep Guide Moca Audio Verification', () => {
     expect(audioErrors).toHaveLength(0);
     
     // Check status message for any "Audio error"
-    const statusText = await page.locator('.status-panel').textContent();
+    const statusText = await page.locator('.session-info').textContent();
     expect(statusText).not.toContain('Audio error');
   });
 });

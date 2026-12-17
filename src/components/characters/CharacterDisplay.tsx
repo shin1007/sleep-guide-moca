@@ -1,77 +1,39 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface CharacterDisplayProps {
-  stage: 'pmr' | 'breathing' | 'shuffle';
-  subStage?: number; // 各ステージ内での進行度
-  isPlaying?: boolean;
+  /** 表示する立ち絵のパス。どの絵にするかは lib/pose.ts の pickPose が決める */
+  src: string;
 }
 
-// 立ち絵ファイル一覧。番号 11, 17, 19, 23 は削除済みのため配列から除外して明示的に記述。
-const PMR_IMAGES = [
-  '/standing/psd/moca-stand-01.png',
-  '/standing/psd/moca-stand-02.png',
-  '/standing/psd/moca-stand-03.png',
-  '/standing/psd/moca-stand-04.png',
-  '/standing/psd/moca-stand-05.png',
-  '/standing/psd/moca-stand-06.png',
-  '/standing/psd/moca-stand-07.png',
-  '/standing/psd/moca-stand-08.png',
-];
-
-const BREATHING_IMAGES = [
-  '/standing/psd/moca-stand-09.png',
-  '/standing/psd/moca-stand-10.png',
-  // 11 は削除
-  '/standing/psd/moca-stand-12.png',
-  '/standing/psd/moca-stand-13.png',
-  '/standing/psd/moca-stand-14.png',
-];
-
-const SHUFFLE_IMAGES = [
-  '/standing/psd/moca-stand-15.png',
-  '/standing/psd/moca-stand-16.png',
-  // 17 は削除
-  '/standing/psd/moca-stand-18.png',
-  // 19 は削除
-  '/standing/psd/moca-stand-20.png',
-  '/standing/psd/moca-stand-21.png',
-  '/standing/psd/moca-stand-22.png',
-  // 23 は削除
-  '/standing/psd/moca-stand-24.png',
-];
-
-function pickStageImage(stage: CharacterDisplayProps['stage'], subStage: number): string {
-  if (stage === 'pmr') {
-    const idx = Math.abs(subStage) % PMR_IMAGES.length;
-    return PMR_IMAGES[idx];
-  }
-
-  if (stage === 'breathing') {
-    const idx = Math.abs(subStage) % BREATHING_IMAGES.length;
-    return BREATHING_IMAGES[idx];
-  }
-
-  const idx = Math.abs(subStage) % SHUFFLE_IMAGES.length;
-  return SHUFFLE_IMAGES[idx];
-}
+// キャッシュバスト：日付を URL に付与して、画像差し替え後も最新を読み込ませる
+const bust = (src: string) => `${src}?v=${new Date().toISOString().split('T')[0]}`;
 
 /**
- * ステージに応じて適切なキャラクター表情を選択するコンポーネント
- * 睡眠ガイドの段階的な状態を視覚的に表現する
+ * 立ち絵を表示する。切り替え時の演出は付けず、読み込みが終わってから差し替える
+ * （読み込み中に一瞬空白や壊れ画像が出ないようにするため）。
  */
-export const CharacterDisplay: React.FC<CharacterDisplayProps> = ({
-  stage,
-  subStage = 0,
-  isPlaying = false,
-}) => {
-  // 再生中はステージに応じた画像、停止時は既存の PMR 立ち絵をフォールバックとして使用
-  const src = isPlaying ? pickStageImage(stage, subStage) : PMR_IMAGES[0];
-  // キャッシュバスト：日時を URL に付与して最新画像を強制的に読み込み
-  const bustSrc = `${src}?v=${new Date().toISOString().split('T')[0]}`;
+export const CharacterDisplay: React.FC<CharacterDisplayProps> = ({ src }) => {
+  const [current, setCurrent] = useState(() => bust(src));
+
+  useEffect(() => {
+    const next = bust(src);
+    let cancelled = false;
+    const loader = new Image();
+    const swap = () => {
+      if (!cancelled) setCurrent(next);
+    };
+    loader.onload = swap;
+    loader.onerror = swap; // 失敗しても表示は更新する
+    loader.src = next;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [src]);
 
   return (
     <div className="character-display">
-      <img src={bustSrc} alt="宮舞モカの立ち絵" className="character-image" />
+      <img src={current} alt="宮舞モカの立ち絵" className="character-image" />
     </div>
   );
 };

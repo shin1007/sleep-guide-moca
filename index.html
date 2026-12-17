@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111827" />
+    <meta name="theme-color" content="#101224" />
     <meta name="description" content="宮舞モカと一緒に眠りにつくガイド — PMR、4-7-8 呼吸法、認知シャッフルを順に再生します。" />
     <!-- Open Graph / Facebook -->
     <meta property="og:title" content="宮舞モカの睡眠ガイド" />
@@ -31,8 +31,11 @@
     </script>
     <link rel="icon" href="/standing/psd/test-moca-01.png" />
     <link rel="apple-touch-icon" href="/standing/psd/test-moca-01.png" />
+    <!-- フォントは CSS の @import ではなく link で読む（@import は描画をブロックし、読み込みも直列になるため） -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="src/style.css" />
     <title>宮舞モカ 睡眠導入PWA</title>
   </head>
   <body>

@@ -12,8 +12,23 @@ import { createWhiteNoiseController } from './lib/noise';
 import { createLoopableSilenceUrl } from './lib/silence';
 import { loadSettings, saveSession, saveSettings, type PlaybackSession } from './lib/storage';
 import { CharacterDisplay } from './components/characters/CharacterDisplay';
+import { ALL_POSES, pickPose } from './lib/pose';
 
 type PlaybackStatus = 'idle' | 'playing' | 'paused';
+
+// 画面上部の進行表示用。再生順（PMR → 呼吸法 → シャッフル）に並べる
+const STAGE_STEPS: { id: StageId; label: string }[] = [
+  { id: 'pmr', label: '筋弛緩法' },
+  { id: 'breathing', label: '4-7-8呼吸法' },
+  { id: 'shuffle', label: '認知シャッフル' },
+];
+
+function formatRemaining(ms: number) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min}:${String(sec).padStart(2, '0')}`;
+}
 type GapTimer = ReturnType<typeof window.setTimeout> | null;
 
 export default function App() {
@@ -35,6 +50,8 @@ export default function App() {
   const gapStartedAtRef = useRef(0);
   const currentTimeRef = useRef(0);
   const timerEndsAtRef = useRef<number | null>(null);
+  // 一時停止中に凍結したタイマー残り(ms)。null なら凍結していない
+  const pausedRemainingRef = useRef<number | null>(null);
   const lastAdvanceAtRef = useRef(0);
   
 
@@ -46,10 +63,22 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(0);
   const [gapRemainingMs, setGapRemainingMs] = useState(0);
   const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null);
+  const [pausedRemainingMs, setPausedRemainingMs] = useState<number | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
   const statusRef = useRef<PlaybackStatus>('idle');
+  // タイマー残り表示用の現在時刻。timerEndsAt がある間だけ1秒ごとに更新する
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const activeTrack = queue[currentIndex] ?? null;
+
+  useEffect(() => {
+    if (!timerEndsAt) {
+      return;
+    }
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [timerEndsAt]);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -124,8 +153,33 @@ export default function App() {
     };
   }, []);
 
+  // スリープタイマーは一時停止中は進めない。
+  // 停止時に残り時間を凍結し、再生に戻るときに「今 + 残り」で終了時刻を付け直す。
+  // pausePlayback 以外（OS による中断など）で paused になる場合も含めて status で判定する。
   useEffect(() => {
-    if (!timerEndsAt || status !== 'playing') {
+    if (status === 'paused') {
+      if (timerEndsAtRef.current && pausedRemainingRef.current === null) {
+        const remaining = Math.max(0, timerEndsAtRef.current - Date.now());
+        pausedRemainingRef.current = remaining;
+        setPausedRemainingMs(remaining);
+      }
+    } else if (status === 'playing') {
+      if (pausedRemainingRef.current !== null) {
+        const endsAt = Date.now() + pausedRemainingRef.current;
+        pausedRemainingRef.current = null;
+        setPausedRemainingMs(null);
+        timerEndsAtRef.current = endsAt;
+        setTimerEndsAt(endsAt);
+      }
+    } else {
+      pausedRemainingRef.current = null;
+      setPausedRemainingMs(null);
+    }
+  }, [status]);
+
+  useEffect(() => {
+    // 凍結中（再開直後で終了時刻をまだ付け替えていない間）は、古い終了時刻で即終了しないよう待つ
+    if (!timerEndsAt || status !== 'playing' || pausedRemainingRef.current !== null) {
       return;
     }
 
@@ -373,6 +427,10 @@ export default function App() {
   }
 
   function startPlayback() {
+    // 立ち絵は1枚が大きいので、再生開始時に先読みしておく（切替時に待たせないため）
+    ALL_POSES.forEach((src) => {
+      new Image().src = `${src}?v=${new Date().toISOString().split('T')[0]}`;
+    });
     const nextQueue = createQueue(settings);
     currentQueueRef.current = nextQueue;
     currentIndexRef.current = 0;
@@ -950,6 +1008,16 @@ export default function App() {
     [settings.noiseVolume, settings.voiceVolume],
   );
 
+  // 再生状況・工程・セリフの内容から、そのときに合う立ち絵を決める
+  const poseSrc = pickPose({
+    status,
+    phase,
+    stage: activeTrack?.stage ?? 'pmr',
+    text: activeTrack?.speechContent ?? '',
+    queueIndex: currentIndex,
+    queueLength: queue.length,
+  });
+
   return (
     <main className={`app-shell ${status === 'playing' ? 'is-playing' : ''}`}>
       <audio
@@ -988,23 +1056,39 @@ export default function App() {
         }}
       />
 
+      <h1 className="app-title">宮舞モカとおやすみ</h1>
+
       <section className="main-content">
-        <div className="speech-section">
-          <div className="stage-label">{activeTrack ? getStageLabel(activeTrack.stage) : '漸進的筋弛緩法　▶　4-7-8呼吸法　▶　認知シャッフル睡眠法'}</div>
-          <div className="speech-text">{activeTrack?.speechContent ?? '私と一緒に心を落ち着けて、深い眠りに就きましょう'}</div>
-        </div>
-        
+        {/* 3工程の進行表示。再生前は全て未選択、再生中は現在の工程だけ強調する */}
+        <ol className="stage-steps" aria-label="睡眠導入の工程">
+          {STAGE_STEPS.map((step, index) => {
+            const activeIndex = activeTrack ? STAGE_STEPS.findIndex((s) => s.id === activeTrack.stage) : -1;
+            const state = index === activeIndex ? 'is-active' : index < activeIndex ? 'is-done' : '';
+            return (
+              <li
+                key={step.id}
+                className={`stage-step ${state}`}
+                aria-current={index === activeIndex ? 'step' : undefined}
+              >
+                {step.label}
+              </li>
+            );
+          })}
+        </ol>
+
+        <div className="speech-text">{activeTrack?.speechContent ?? '私と一緒に心を落ち着けて、深い眠りに就きましょう'}</div>
+
         <div className="character-section">
           <div className="hero-buttons">
             <button
-              className="primary icon"
+              className="primary round-button"
               onClick={status === 'playing' ? pausePlayback : status === 'paused' ? () => void continuePlayback() : startPlayback}
               aria-label={status === 'playing' ? '一時停止' : status === 'paused' ? '再開' : '再生'}
             >
               {status === 'playing' ? <PauseIcon /> : <PlayIcon />}
             </button>
             <button
-              className="secondary icon"
+              className="secondary round-button"
               onClick={() => stopPlayback('停止しました。')}
               aria-label="停止"
             >
@@ -1012,21 +1096,21 @@ export default function App() {
             </button>
           </div>
           <div className="character-wrapper">
-            <CharacterDisplay 
-              stage={activeTrack?.stage ?? 'pmr'}
-              subStage={Math.min(queue.length, currentIndex)}
-              isPlaying={status === 'playing'}
-            />
+            <CharacterDisplay src={poseSrc} />
           </div>
+        </div>
+
+        <div className="session-info" aria-live="polite">
+          {timerEndsAt ? (
+            <span className="timer-remaining">残り {formatRemaining(pausedRemainingMs ?? timerEndsAt - nowMs)}</span>
+          ) : null}
+          {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
         </div>
       </section>
 
       <section className="controls-grid">
-
-
         <article className="panel">
-          <div className="panel-head">
-          </div>
+          <h2 className="panel-title">音量</h2>
 
           <Slider label="ボイス音量" value={settings.voiceVolume} onChange={(value) => adjustSettings({ voiceVolume: value })} />
           <Slider 
@@ -1035,7 +1119,8 @@ export default function App() {
             onChange={(value) => adjustSettings({ noiseVolume: value })} 
             extra={
               <select
-                title="noise-type"
+                className="noise-select"
+                aria-label="ノイズの種類"
                 value={settings.noiseType}
                 onChange={(e) => adjustSettings({ noiseType: e.target.value as any })}
               >
@@ -1048,8 +1133,7 @@ export default function App() {
         </article>
 
         <article className="panel">
-          <div className="panel-head">
-            </div>
+          <h2 className="panel-title">タイマーと間隔</h2>
 
           <div className="range-grid">
             <label>
@@ -1078,7 +1162,7 @@ export default function App() {
             </label>
           </div>
 
-          <p className="help-text">再開時は、同じ単語列と位置を維持したまま続行します。</p>
+          <p className="help-text">一時停止から再開すると、止めた場所の続きから再生します。</p>
         </article>
       </section>
 
@@ -1091,25 +1175,25 @@ export default function App() {
 
 function Slider({ label, value, onChange, extra }: { label: string; value: number; onChange: (value: number) => void; extra?: React.ReactNode }) {
   return (
-    <label className="slider-row">
-      <div className="slider-content">
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          {label}
-          {extra}
-        </div>
-        <div className="slider-row-controls">
-          <input type="range" min={0} max={1} step={0.01} value={value} onChange={(event) => onChange(Number(event.target.value))} />
-          <strong className="slider-percentage">{Math.round(value * 100)}%</strong>
-        </div>
+    <div className="slider-row">
+      <div className="slider-label">
+        <span>{label}</span>
+        {extra}
       </div>
-    </label>
-  );
-}
-
-function WatsonIcon() {
-  return (
-    <div className="watson-icon">
-      <img src="/standing/psd/test-moca-01.png" alt="宮舞モカ" />
+      <div className="slider-row-controls">
+        <input
+          type="range"
+          aria-label={label}
+          min={0}
+          max={1}
+          step={0.01}
+          value={value}
+          // 値の分だけトラックを塗るため、CSS 変数で割合を渡す
+          style={{ '--fill': `${Math.round(value * 100)}%` } as React.CSSProperties}
+          onChange={(event) => onChange(Number(event.target.value))}
+        />
+        <strong className="slider-percentage">{Math.round(value * 100)}%</strong>
+      </div>
     </div>
   );
 }

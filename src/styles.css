@@ -1,39 +1,42 @@
-@import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;800&display=swap');
-
+/*
+ * 就寝前に見るアプリなので、蛍光色や強い発光は避け、
+ * 彩度と明度を落とした藍紫を基調に、暖色（琥珀）を差し色にしている。
+ * 光らせてよいのは「再生ボタン」と「現在の工程」だけ。
+ */
 :root {
   color-scheme: dark;
   font-family: 'Zen Maru Gothic', 'Yu Gothic UI', sans-serif;
-  line-height: 1.5;
+  line-height: 1.6;
   font-weight: 400;
-  
-  /* Moca Lofi DJ Theme Colors */
-  --moca-teal: #00f5ff;
-  --moca-aqua: #00d1ff;
-  --moca-navy: #0b1120;
-  --moca-deep: #050816;
-  --moca-tan: #f5e6d3;
-  --moca-accent: #fb7185;
-  --moca-glow: rgba(0, 245, 255, 0.2);
-  --text-main: #f8fafc;
-  --text-sub: #94a3b8;
-  /* default speech box height fallback (px) */
+
+  --bg-top: #101224;
+  --bg-mid: #0c0e1c;
+  --bg-bottom: #07080f;
+  --surface: rgba(24, 27, 48, 0.72);
+  --surface-strong: rgba(18, 20, 38, 0.85);
+  --border: rgba(165, 168, 230, 0.14);
+  --accent: #a9a8ee; /* くすんだラベンダー */
+  --accent-strong: #8e8ce0;
+  --accent-soft: rgba(169, 168, 238, 0.16);
+  --warm: #f0d4a8; /* 暖色の差し色（セリフ文字など） */
+  --text-main: #e9e8f3;
+  --text-sub: #9fa1bd;
+  --on-accent: #14152a;
+
+  /* 吹き出しの高さ。App.tsx が初期化時に実測した値で上書きする（フォールバック 160px） */
   --speech-box-height: 160px;
+  /* 再生ボタンの直径。キャラ画像の高さの基準にも使う */
+  --play-size: 96px;
+  /* 寝る前に押しやすいよう、停止ボタンも再生ボタンと同じ大きさにそろえる */
+  --stop-size: var(--play-size);
 
   color: var(--text-main);
-  background:
-    radial-gradient(circle at 10% 20%, rgba(0, 245, 255, 0.08), transparent 40%),
-    radial-gradient(circle at 90% 80%, rgba(245, 230, 211, 0.05), transparent 40%),
-    linear-gradient(180deg, var(--moca-navy) 0%, #0f172a 50%, var(--moca-deep) 100%);
+  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 50%, var(--bg-bottom) 100%);
   background-attachment: fixed;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-/* Hero button height variable used to size the character image responsively. */
-:root {
-  --hero-button-height: clamp(138px, 19vw, 182px);
 }
 
 * {
@@ -51,28 +54,12 @@ body,
 
 body {
   min-height: 100vh;
-  position: relative;
 }
 
-/* Make images responsive to avoid overflow from large assets */
-img,
-.character-wrapper img {
+img {
   max-width: 100%;
   height: auto;
   display: block;
-}
-
-body::after {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  opacity: 0.02;
-  z-index: 9999;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
 }
 
 button,
@@ -81,577 +68,402 @@ select {
   font: inherit;
 }
 
+/* ---------- レイアウト ---------- */
+
 .app-shell {
   min-height: 100vh;
-  padding: 32px 24px;
+  padding: 24px 20px 40px;
   display: grid;
-  gap: 24px;
-  max-width: 900px;
+  align-content: start;
+  gap: 20px;
+  max-width: 720px;
   margin: 0 auto;
-  position: relative;
 }
 
-/* Background Mofu-mofu Clouds */
-.app-shell::before,
-.app-shell::after {
-  content: '';
-  position: fixed;
-  width: 500px;
-  height: 500px;
-  border-radius: 50%;
-  filter: blur(120px);
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.4;
-}
-
-.app-shell::before {
-  top: -100px;
-  left: -100px;
-  background: radial-gradient(circle, var(--moca-glow), transparent 70%);
-}
-
-.app-shell::after {
-  bottom: -100px;
-  right: -100px;
-  background: radial-gradient(circle, rgba(245, 230, 211, 0.1), transparent 70%);
-}
-
-.panel {
-  border: 1px solid rgba(0, 245, 255, 0.15);
-  background: rgba(11, 17, 32, 0.7);
-  -webkit-backdrop-filter: blur(32px);
-  backdrop-filter: blur(32px);
-  box-shadow: 
-    0 10px 30px -10px rgba(0, 0, 0, 0.5),
-    inset 0 0 20px rgba(0, 245, 255, 0.03);
-  border-radius: 36px;
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.panel:hover {
-  border-color: rgba(0, 245, 255, 0.3);
-  box-shadow: 
-    0 15px 40px -10px rgba(0, 0, 0, 0.6),
-    0 0 15px var(--moca-glow),
-    inset 0 0 25px rgba(0, 245, 255, 0.05);
+.app-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--text-sub);
 }
 
 .main-content {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 24px 0;
-  margin-left: -32px;
-  margin-right: -32px;
-  padding-left: 32px;
-  padding-right: 32px;
 }
 
-.hero-buttons {
+/* ---------- 工程ステップ ---------- */
+
+.stage-steps {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  /* ボタンは残り領域を使い、その中央に寄せる */
-  flex: 1 1 auto;
-  min-width: 72px;
-  /* 幅は残り領域いっぱいにし、ボタン群を中央に寄せる */
-  /* Use a constrained width so buttons look like a column block next to the character */
-  width: min(30vw, 320px);
   justify-content: center;
-  align-items: center;
-  align-self: stretch;
-}
-
-.hero-buttons button.icon {
+  gap: 8px;
+  margin: 0;
   padding: 0;
-  width: 50%;
-  height: var(--hero-button-height);
-  flex: 0 0 auto;
-  border-radius: 16px;
-  font-size: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 10px 30px -12px rgba(0,0,0,0.6), inset 0 0 18px rgba(0,245,255,0.03);
-  overflow: hidden;
+  list-style: none;
+  flex-wrap: wrap;
 }
 
-/* Ensure primary/secondary icon buttons are centered within the hero-buttons column */
-.hero-buttons button.icon.primary,
-.hero-buttons button.icon.secondary {
-  align-self: center;
-  margin-left: auto;
-  margin-right: auto;
-  width: 50%;
+.stage-step {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--text-sub);
+  border: 1px solid var(--border);
+  transition: background 0.4s ease, color 0.4s ease, border-color 0.4s ease;
 }
 
-.hero-buttons button.icon svg {
-  width: 28px;
-  height: 28px;
-  color: var(--moca-navy);
-}
-
-.hero-buttons button.icon.primary {
-  background: linear-gradient(135deg, var(--moca-teal), var(--moca-aqua));
-}
-
-.hero-buttons button.icon.secondary {
-  /* brighter background for stop button: lighter translucent surface */
-  background: rgba(255,255,255,0.06);
-  border: 1px solid rgba(255,255,255,0.14);
-  box-shadow: 0 8px 20px -8px rgba(0,0,0,0.45), inset 0 0 14px rgba(255,255,255,0.04);
-}
-
-.hero-buttons button.icon:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 18px 40px -18px rgba(0,245,255,0.25), inset 0 0 24px rgba(0,245,255,0.04);
-}
-
-button {
-  border: 0;
-  border-radius: 24px;
-  padding: 0.9rem 2rem;
+.stage-step.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(169, 168, 238, 0.45);
   font-weight: 700;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.05rem;
 }
 
-button.primary {
-  background: linear-gradient(135deg, var(--moca-teal), var(--moca-aqua));
-  color: var(--moca-navy);
-  box-shadow: 0 8px 20px -4px rgba(0, 245, 255, 0.4);
+.stage-step.is-done {
+  opacity: 0.55;
 }
 
-button.primary:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 15px 30px -5px rgba(0, 245, 255, 0.6);
-  filter: brightness(1.1);
-}
-
-button.primary:active {
-  transform: translateY(-1px);
-}
-
-button.secondary {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-main);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-
-button.secondary:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: var(--moca-teal);
-  box-shadow: 0 0 10px var(--moca-glow);
-}
-
-.status-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  position: relative;
-  overflow: hidden;
-  padding: 0;
-  border: none;
-  background: transparent;
-}
-
-.speech-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  /* 高さを初期化時に計測した値で固定する。フォールバックは 160px */
-    height: auto;
-    max-height: none;
-    overflow-y: visible;
-  padding: 24px 32px;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  width: calc(100% + 64px);
-  margin-left: -32px;
-  margin-right: -32px;
-}
-
-.character-section {
-  /* 横並びにして常に1行で表示する（キャラ左、ボタン右） */
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: nowrap;
-  min-height: 120px;
-}
-
-.character-wrapper {
-  /* キャラは中身サイズで左に固定 */
-  flex: 0 0 auto;
-  width: auto;
-  height: auto;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  /* 右端に寄せるため残り領域の前で自動的にマージンを取る */
-  margin-left: auto;
-  order: 1;
-  overflow: visible;
-}
-
-.hero-buttons {
-  order: 0;
-  align-items: flex-start;
-}
-
-.character-image {
-  width: auto;
-  /* 最大横幅を70vwに制限（アスペクト比維持） */
-  max-width: 70vw;
-  /* 立ち絵は「ボタン2つ分」程度の高さに揃える。幅は自動で維持。 */
-  max-height: calc(var(--hero-button-height) * 2 + 14px);
-  height: auto;
-  object-fit: contain;
-  /* チョーカー位置に合わせて中央を意識した配置 */
-  object-position: 50% 50%;
-  mix-blend-mode: screen;
-  display: block;
-}
-
-/* Mobile: center the character and limit width so face stays visible on narrow screens */
-@media (max-width: 640px) {
-  .character-wrapper {
-    justify-content: center;
-    padding-right: 12px;
-    /* モバイルでは立ち絵がコンテナで切れないように表示を許可する */
-    overflow: visible;
-  }
-
-  .character-image {
-    /* デスクトップと同じ高さを維持し、切れないようにする */
-    max-height: calc(var(--hero-button-height) * 2 + 14px);
-    height: auto;
-    width: auto;
-    max-width: none;
-  }
-}
-
-@media (max-width: 380px) {
-  .character-image {
-    /* 非常に小さい画面でも同じ高さを優先する（切れないように） */
-    max-height: calc(var(--hero-button-height) * 2 + 14px);
-  }
-}
-
-.status-panel::before {
-  display: none;
-}
-
-.status-content {
-  display: none;
-}
-
-.stage-label {
-  color: var(--moca-teal);
-  font-size: 0.85rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.15em;
-  opacity: 0.9;
-}
+/* ---------- 吹き出し ---------- */
 
 .speech-text {
-  font-size: 1.2rem;
-  line-height: 1.6;
-  color: var(--moca-tan);
-  font-weight: 500;
-  padding: 20px;
-  background: rgba(11, 17, 32, 0.5);
-  border-radius: 20px;
-  border: 1px solid rgba(0, 245, 255, 0.15);
   position: relative;
-  z-index: 1;
-  /* 固定高さを適用（初期化時に計測した47文字分） */
+  padding: 20px;
+  font-size: 1.1rem;
+  line-height: 1.7;
+  font-weight: 500;
+  color: var(--warm);
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  /* 初期化時に計測した高さで固定し、セリフ切替で画面が揺れないようにする */
   height: var(--speech-box-height, auto);
-  box-sizing: border-box;
   overflow: visible;
 }
 
+/* 吹き出しのしっぽ。位置は App.tsx がキャラ画像の中心に合わせて --speech-tail-left を設定する */
 .speech-text::before {
-  content: "";
+  content: '';
   position: absolute;
-  /* position relative to bubble using computed CSS variable (px) */
   left: var(--speech-tail-left, 28px);
   transform: translateX(-50%) rotate(180deg);
   bottom: -14px;
   width: 28px;
   height: 14px;
-  background-image: url("data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2028%2014'><polygon%20points='0,14%2014,0%2028,14'%20fill='%230b1120'/%3E%3Cpath%20d='M0,14%20L14,0'%20stroke='%2300f5ff'%20stroke-opacity='0.15'%20stroke-width='2'%20stroke-linecap='round'%20fill='none'/%3E%3Cpath%20d='M14,0%20L28,14'%20stroke='%2300f5ff'%20stroke-opacity='0.15'%20stroke-width='2'%20stroke-linecap='round'%20fill='none'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2028%2014'><polygon%20points='0,14%2014,0%2028,14'%20fill='%2312142680'/%3E%3Cpath%20d='M0,14%20L14,0'%20stroke='%23a5a8e6'%20stroke-opacity='0.14'%20stroke-width='2'%20stroke-linecap='round'%20fill='none'/%3E%3Cpath%20d='M14,0%20L28,14'%20stroke='%23a5a8e6'%20stroke-opacity='0.14'%20stroke-width='2'%20stroke-linecap='round'%20fill='none'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-size: contain;
-  z-index: 1;
   pointer-events: none;
 }
+
+/* ---------- キャラ + ボタン ---------- */
+
+.character-section {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 120px;
+}
+
+.hero-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  flex: 1 1 auto;
+}
+
+.character-wrapper {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.character-image {
+  width: auto;
+  max-width: 70vw;
+  max-height: calc(var(--play-size) + var(--stop-size) + 24px + 120px);
+  object-fit: contain;
+  /* 立ち絵の縁を背景に自然に馴染ませるため screen 合成を使う（透過PNG前提） */
+  mix-blend-mode: screen;
+}
+
+/* ---------- ボタン ---------- */
+
+button {
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease, border-color 0.25s ease;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.round-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.round-button.primary {
+  width: var(--play-size);
+  height: var(--play-size);
+  background: linear-gradient(145deg, var(--accent), var(--accent-strong));
+  color: var(--on-accent);
+  box-shadow: 0 10px 28px -8px rgba(142, 140, 224, 0.55);
+}
+
+.round-button.primary svg {
+  width: 38px;
+  height: 38px;
+}
+
+.round-button.secondary {
+  width: var(--stop-size);
+  height: var(--stop-size);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+}
+
+.round-button.secondary svg {
+  width: 32px;
+  height: 32px;
+}
+
+/* ホバー演出はマウス環境だけに限定する（タッチ端末で押下後に残らないように） */
+@media (hover: hover) {
+  .round-button.primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px -8px rgba(142, 140, 224, 0.7);
+  }
+
+  .round-button.secondary:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(169, 168, 238, 0.45);
+  }
+}
+
+.round-button:active {
+  transform: scale(0.96);
+}
+
+/* ---------- タイマー残り表示 ---------- */
+
+.session-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 3.2rem;
+  text-align: center;
+}
+
+.timer-remaining {
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.status-message {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-sub);
+}
+
+/* ---------- 設定パネル ---------- */
 
 .controls-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 24px;
+  gap: 16px;
 }
 
 .panel {
-  padding: 32px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 24px;
 }
 
-.panel-head h2 {
-  margin: 0 0 24px;
-  font-size: 1.3rem;
+.panel-title {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
   font-weight: 700;
-  color: var(--moca-tan);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.panel-head h2::before {
-  content: '';
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  background: var(--moca-teal);
-  border-radius: 50%;
-  box-shadow: 0 0 10px var(--moca-teal);
+  letter-spacing: 0.08em;
+  color: var(--text-sub);
 }
 
 .slider-row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 28px;
+  display: block;
+  margin-bottom: 20px;
 }
 
 .slider-row:last-child {
   margin-bottom: 0;
 }
 
-.slider-content {
-  flex: 1;
+.slider-label {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
-}
-
-.slider-content > div {
+  margin-bottom: 10px;
   font-size: 0.95rem;
-  color: var(--text-sub);
-}
-
-.slider-percentage {
-  color: var(--moca-teal);
-  font-family: 'Courier New', Courier, monospace;
-  font-size: 1.15rem;
-  text-shadow: 0 0 8px var(--moca-glow);
-  white-space: nowrap;
 }
 
 .slider-row-controls {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
-.slider-row-controls input[type="range"] {
+.slider-row-controls input[type='range'] {
   flex: 1 1 auto;
 }
 
-.slider-row span select {
-  margin-left: 12px;
-  padding: 6px 12px;
-  border-radius: 12px;
-  background: rgba(11, 17, 32, 0.8);
-  border: 1px solid rgba(0, 245, 255, 0.2);
-  color: var(--moca-teal);
-  font-size: 0.85rem;
-  cursor: pointer;
-  outline: none;
-  transition: all 0.2s ease;
+.slider-percentage {
+  min-width: 3.2em;
+  text-align: right;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
 }
 
-.slider-row span select:hover {
-  border-color: var(--moca-teal);
-  box-shadow: 0 0 8px var(--moca-glow);
-}
-
-input[type="range"] {
+/* スライダー: 値の分だけ塗る。--fill は App.tsx から % で渡す */
+input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
   height: 8px;
-  background: rgba(255, 255, 255, 0.05);
   border-radius: 4px;
-  outline: none;
+  outline-offset: 6px;
+  background: linear-gradient(
+    to right,
+    var(--accent-strong) 0%,
+    var(--accent-strong) var(--fill, 0%),
+    rgba(255, 255, 255, 0.12) var(--fill, 0%),
+    rgba(255, 255, 255, 0.12) 100%
+  );
 }
 
-input[type="range"]::-webkit-slider-thumb {
+input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 24px;
   height: 24px;
-  background: var(--moca-teal);
-  border: 4px solid #fff;
   border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid var(--bg-top);
+  box-shadow: 0 0 0 1px rgba(169, 168, 238, 0.5);
   cursor: pointer;
-  box-shadow: 0 0 15px var(--moca-glow);
-  transition: all 0.2s ease;
 }
 
-input[type="range"]::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
-  box-shadow: 0 0 20px var(--moca-teal);
+/* Firefox */
+input[type='range']::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid var(--bg-top);
+  box-shadow: 0 0 0 1px rgba(169, 168, 238, 0.5);
+  cursor: pointer;
+}
+
+input[type='range']::-moz-range-track {
+  background: transparent;
 }
 
 .range-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 28px;
+  gap: 16px;
 }
 
-.range-grid label, .timer-row label {
+.range-grid label {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
-.range-grid span, .timer-row span {
-  font-size: 0.95rem;
+.range-grid span {
+  font-size: 0.9rem;
   color: var(--text-sub);
 }
 
-/* Icon for Moca face used in the UI */
-.watson-icon {
-  display: inline-block;
-  vertical-align: middle;
-}
-
-.watson-icon img {
-  width: 36px;
-  height: 36px;
-  object-fit: cover;
-  border-radius: 50%;
-  display: block;
-}
-
-input[type="number"], select {
-  background: rgba(11, 17, 32, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
-  padding: 12px 16px;
+input[type='number'],
+select {
+  width: 100%;
+  padding: 10px 14px;
   color: var(--text-main);
-  outline: none;
-  transition: all 0.2s ease;
+  background: rgba(10, 11, 24, 0.6);
+  border: 1px solid var(--border);
+  border-radius: 14px;
 }
 
-input[type="number"]:focus, select:focus {
-  border-color: var(--moca-teal);
-  box-shadow: 0 0 10px var(--moca-glow);
+/* 数値入力のスピナーは見た目が浮くので消す（キーボード/スマホ入力で足りる） */
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
-.timer-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 24px;
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
-.timer-remaining {
-  color: var(--moca-teal);
-  font-size: 0.9rem;
-  background: rgba(0, 245, 255, 0.05);
-  padding: 10px 20px;
-  border-radius: 16px;
-  border: 1px solid rgba(0, 245, 255, 0.2);
-  font-weight: 700;
-  text-shadow: 0 0 5px var(--moca-glow);
+.noise-select {
+  width: auto;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  color: var(--accent);
 }
 
 .help-text {
-  margin-top: 24px;
-  font-size: 0.9rem;
+  margin: 16px 0 0;
+  font-size: 0.85rem;
   color: var(--text-sub);
-  font-style: italic;
-  opacity: 0.8;
 }
 
+/* ---------- スマホ ---------- */
+
 @media (max-width: 640px) {
+  :root {
+    --play-size: 84px;
+  }
+
   .app-shell {
-    padding: 24px 16px;
-  }
-  
-  .hero-header {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
-  
-  /* Keep buttons left and character right on mobile as well */
-  .character-section {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: nowrap;
-    width: 100%;
+    padding: 20px 16px 32px;
   }
 
   .hero-buttons {
-    /* narrower block on mobile so character remains visible */
-    width: min(34vw, 120px);
-    min-width: 72px;
-    max-width: 140px;
-    gap: 28px; /* match desktop spacing */
-    order: 0;
-    align-items: flex-end;
-    justify-content: center;
-  }
-  .hero-buttons button.icon.primary 
-  .hero-buttons button.icon.secondary{
-    align-self: flex-end;
-    margin-right: 0px;
+    gap: 20px;
   }
 
-  /* Reduce each button height so 2*height + gap remains equal to previous mobile layout */
-  .hero-buttons button.icon {
-    width: 100%;
-    height: calc(var(--hero-button-height) * 0.85 - 9px);
-  }
-
-
-  .character-wrapper {
-    width: auto;
-    order: 1;
-  }
-  
   .range-grid {
     grid-template-columns: 1fr;
   }
-  
-  .timer-row {
-    flex-direction: column;
-    align-items: center;
-  }
 }
 
-/* Desktop: increase gap between play/stop and reduce each button height
-   so total vertical space (2*height + gap) remains equal to previous layout. */
-@media (min-width: 641px) {
-  .hero-buttons {
-    gap: 28px; /* increased space between buttons */
-  }
-
-  .hero-buttons button.icon {
-    height: calc(var(--hero-button-height) - 7px); /* (2*H + 14 - 28)/2 = H - 7px */
+/* 動きを減らす設定の端末ではアニメーションを止める */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
   }
 }
